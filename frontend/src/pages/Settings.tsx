@@ -75,7 +75,7 @@ export default function Settings() {
     },
   });
 
-  const { data: invitations } = useQuery<Invitation[]>({
+  const { data: invitations, isLoading: invitationsLoading } = useQuery<Invitation[]>({
     queryKey: ["workspace-invitations"],
     queryFn: listInvitations,
     enabled: isAdmin,
@@ -396,7 +396,15 @@ export default function Settings() {
                   </div>
                 )}
 
-                {pendingInvitations.length > 0 && (
+                {invitationsLoading ? (
+                  <div className="mt-4 space-y-3">
+                    <Skeleton className="h-4 w-36" />
+                    <div className="space-y-2 rounded-lg border border-gray-200 p-3">
+                      <Skeleton className="h-4 w-48" />
+                      <Skeleton className="h-3 w-32" />
+                    </div>
+                  </div>
+                ) : pendingInvitations.length > 0 ? (
                   <div className="mt-4">
                     <p className="mb-2 text-sm font-medium text-gray-700">
                       Pending Invitations
@@ -429,6 +437,8 @@ export default function Settings() {
                       ))}
                     </div>
                   </div>
+                ) : (
+                  <p className="mt-4 text-sm text-gray-400">No pending invitations</p>
                 )}
               </div>
             )}

@@ -20,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
   Badge,
+  Button,
 } from "@/components/shared";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { useModelRuns, useDatasets } from "@/hooks/api-hooks";
@@ -282,9 +283,17 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : runs.length === 0 ? (
-              <p className="py-8 text-center text-sm text-gray-400">
-                No model runs yet. Upload data to get started.
-              </p>
+              <div className="py-12 text-center">
+                <FlaskConical className="mx-auto h-10 w-10 text-gray-300" />
+                <p className="mt-3 text-sm text-gray-500">No model runs yet</p>
+                <p className="text-xs text-gray-400">Upload your first marketing dataset to get started</p>
+                <Link to="/upload">
+                  <Button variant="outline" size="sm" className="mt-4">
+                    <Upload className="h-4 w-4" />
+                    Upload Dataset
+                  </Button>
+                </Link>
+              </div>
             ) : (
               <div className="space-y-3">
                 {runs.map((run) => (
