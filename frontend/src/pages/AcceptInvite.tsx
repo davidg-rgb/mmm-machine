@@ -228,7 +228,7 @@ export default function AcceptInvite() {
             className="space-y-4"
           >
             {error && (
-              <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
                 {error}
               </div>
             )}
@@ -255,9 +255,11 @@ export default function AcceptInvite() {
                 }`}
                 placeholder="Jane Smith"
                 autoComplete="name"
+                aria-invalid={!!fieldErrors.fullName}
+                aria-describedby={fieldErrors.fullName ? "fullName-error" : undefined}
               />
               {fieldErrors.fullName && (
-                <p className="mt-1 text-xs text-red-600">
+                <p id="fullName-error" className="mt-1 text-xs text-red-600">
                   {fieldErrors.fullName}
                 </p>
               )}
@@ -285,9 +287,11 @@ export default function AcceptInvite() {
                 }`}
                 placeholder="you@company.com"
                 autoComplete="email"
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? "email-error" : undefined}
               />
               {fieldErrors.email && (
-                <p className="mt-1 text-xs text-red-600">
+                <p id="email-error" className="mt-1 text-xs text-red-600">
                   {fieldErrors.email}
                 </p>
               )}
@@ -316,6 +320,8 @@ export default function AcceptInvite() {
                   }`}
                   placeholder="Create a password"
                   autoComplete="new-password"
+                  aria-invalid={!!fieldErrors.password}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 />
                 <button
                   type="button"
@@ -354,7 +360,7 @@ export default function AcceptInvite() {
                 </ul>
               )}
               {fieldErrors.password && (
-                <p className="mt-1 text-xs text-red-600">
+                <p id="password-error" className="mt-1 text-xs text-red-600">
                   {fieldErrors.password}
                 </p>
               )}

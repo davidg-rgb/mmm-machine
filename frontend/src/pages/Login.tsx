@@ -66,7 +66,7 @@ export default function Login() {
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="login-form">
             {error && (
-              <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" data-testid="login-error">
+              <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert" data-testid="login-error">
                 {error}
               </div>
             )}
@@ -90,9 +90,11 @@ export default function Login() {
                 }`}
                 placeholder="you@company.com"
                 autoComplete="email"
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? "email-error" : undefined}
               />
               {fieldErrors.email && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>
+                <p id="email-error" className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>
               )}
             </div>
 
@@ -116,6 +118,8 @@ export default function Login() {
                   }`}
                   placeholder="Enter your password"
                   autoComplete="current-password"
+                  aria-invalid={!!fieldErrors.password}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 />
                 <button
                   type="button"
@@ -132,7 +136,7 @@ export default function Login() {
                 </button>
               </div>
               {fieldErrors.password && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.password}</p>
+                <p id="password-error" className="mt-1 text-xs text-red-600">{fieldErrors.password}</p>
               )}
             </div>
 

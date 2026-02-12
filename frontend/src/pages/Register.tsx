@@ -96,7 +96,7 @@ export default function Register() {
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="register-form">
             {error && (
-              <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" data-testid="register-error">
+              <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert" data-testid="register-error">
                 {error}
               </div>
             )}
@@ -120,9 +120,11 @@ export default function Register() {
                 }`}
                 placeholder="Jane Smith"
                 autoComplete="name"
+                aria-invalid={!!fieldErrors.fullName}
+                aria-describedby={fieldErrors.fullName ? "fullName-error" : undefined}
               />
               {fieldErrors.fullName && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.fullName}</p>
+                <p id="fullName-error" className="mt-1 text-xs text-red-600">{fieldErrors.fullName}</p>
               )}
             </div>
 
@@ -145,9 +147,11 @@ export default function Register() {
                 }`}
                 placeholder="you@company.com"
                 autoComplete="email"
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? "email-error" : undefined}
               />
               {fieldErrors.email && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>
+                <p id="email-error" className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>
               )}
             </div>
 
@@ -171,6 +175,8 @@ export default function Register() {
                   }`}
                   placeholder="Create a password"
                   autoComplete="new-password"
+                  aria-invalid={!!fieldErrors.password}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 />
                 <button
                   type="button"
@@ -209,7 +215,7 @@ export default function Register() {
                 </ul>
               )}
               {fieldErrors.password && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.password}</p>
+                <p id="password-error" className="mt-1 text-xs text-red-600">{fieldErrors.password}</p>
               )}
             </div>
 
