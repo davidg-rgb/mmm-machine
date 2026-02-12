@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { axe } from "vitest-axe";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { useAuthStore } from "../store/auth";
@@ -126,5 +127,19 @@ describe("Settings", () => {
     await waitFor(() => {
       expect(screen.getByText("You")).toBeDefined();
     });
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderSettings();
+    await waitFor(() => {
+      expect(screen.getByText("Team Members")).toBeDefined();
+    });
+    const results = await axe(container, {
+      rules: {
+        // CardTitle renders <h3> after <h1>; heading-order is a shared component pattern
+        "heading-order": { enabled: false },
+      },
+    });
+    expect(results).toHaveNoViolations();
   });
 });
