@@ -110,6 +110,16 @@ def run_mmm_model(self, model_run_id: str):
 
                 mmm.build_model(prepared)
 
+                # Experiment calibration: anchor channel curves to measured lift
+                # (must happen after build, before fit). Non-fatal if it fails.
+                lift_tests = model_run.config.get("lift_tests") or []
+                if lift_tests:
+                    _publish_progress(model_run_id, 22, "Applying experiment calibration...", "building")
+                    mmm.apply_lift_tests(
+                        lift_tests,
+                        half_life_weeks=model_run.config.get("calibration_half_life_weeks", 26.0),
+                    )
+
                 # Fit model with progress callback
                 model_run.status = "fitting"
                 model_run.progress = 25
@@ -133,6 +143,32 @@ def run_mmm_model(self, model_run_id: str):
                 _publish_progress(model_run_id, 90, "Extracting results and generating insights...", "postprocessing")
 
                 results = mmm.extract_results()
+
+                # Out-of-sample validation: refit on a holdout split and forecast
+                # the tail. Expensive (extra fit[s]), so opt-in via holdout_weeks.
+                holdout_weeks = int(model_run.config.get("holdout_weeks", 0) or 0)
+                if holdout_weeks > 0:
+                    _publish_progress(
+                        model_run_id, 92, "Validating out-of-sample (holdout forecast)...", "postprocessing"
+                    )
+                    try:
+                        val_draws = min(int(model_run.config.get("n_samples", 500)), 500)
+                        val_chains = min(int(model_run.config.get("n_chains", 2)), 2)
+                        results.oos_validation = mmm.run_holdout_validation(
+                            holdout_weeks=holdout_weeks,
+                            draws=val_draws,
+                            chains=val_chains,
+                            cross_validate=bool(model_run.config.get("cross_validate", False)),
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Out-of-sample validation failed for %s", model_run_id, exc_info=True
+                        )
+                        results.extraction_warnings.append(
+                            "Out-of-sample validation could not be completed; only "
+                            "in-sample fit metrics are available for this run."
+                        )
+
                 from app.services.results_transformer import transform_results
                 results_dict = transform_results(results)
 

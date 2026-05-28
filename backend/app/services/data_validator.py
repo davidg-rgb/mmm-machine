@@ -279,12 +279,15 @@ class DataValidator:
 
         data_summary = self._build_summary(df, mapping, media_cols, control_cols)
 
+        from app.services.data_readiness import compute_readiness
+
         return {
             "is_valid": len(errors) == 0,
             "errors": errors,
             "warnings": warnings,
             "suggestions": suggestions,
             "data_summary": data_summary,
+            "data_readiness": compute_readiness(df, mapping),
         }
 
     def _detect_date_gaps(self, dates: pd.Series) -> dict:

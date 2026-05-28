@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Download,
   ChevronDown,
+  AlertTriangle,
 } from "lucide-react";
 import { Button, Badge, Skeleton, Spinner } from "@/components/shared";
 import { cn } from "@/lib/utils";
@@ -152,6 +153,13 @@ export default function Results() {
     );
   }
 
+  const { r_squared, mape, r_hat_max, divergences } = results.diagnostics;
+  const poorConvergence = r_hat_max > 1.1 || divergences > 0;
+  const lowFit = r_squared < 0.5 || mape > 0.2;
+  const showQualityWarning = poorConvergence || lowFit;
+  const severeWarning = r_squared < 0.4 || poorConvergence;
+  const extractionWarnings = results.extraction_warnings ?? [];
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
@@ -267,6 +275,62 @@ export default function Results() {
         {view === "analyst" &&
           "Posterior distributions, convergence diagnostics, and model fit analysis"}
       </p>
+
+      {/* Model quality warning */}
+      {showQualityWarning && (
+        <div className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${
+          severeWarning
+            ? "border-red-200 bg-red-50"
+            : "border-amber-200 bg-amber-50"
+        }`}>
+          <AlertTriangle className={`mt-0.5 h-5 w-5 flex-shrink-0 ${
+            severeWarning ? "text-red-600" : "text-amber-600"
+          }`} />
+          <div>
+            <p className={`text-sm font-medium ${
+              severeWarning ? "text-red-800" : "text-amber-800"
+            }`}>
+              {poorConvergence
+                ? "The model didn't converge — these results are unreliable"
+                : severeWarning
+                ? "These results are not statistically significant"
+                : "Low model confidence — interpret with caution"}
+            </p>
+            <p className={`mt-0.5 text-xs ${
+              severeWarning ? "text-red-700" : "text-amber-700"
+            }`}>
+              {poorConvergence && (
+                `The sampler did not settle (R-hat ${r_hat_max.toFixed(2)}${
+                  divergences > 0 ? `, ${divergences} divergences` : ""
+                }), so the channel estimates may be unstable. `
+              )}
+              {lowFit && (
+                `The model explains only ${(r_squared * 100).toFixed(1)}% of revenue variation (needs >80% to be reliable).${
+                  mape > 0.2 ? ` Average prediction error is ${(mape * 100).toFixed(0)}% (needs <10%).` : ""
+                } `
+              )}
+              Try using only spend columns as media channels, adding more historical data, or running in Full mode.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Degraded-output notices from the engine */}
+      {extractionWarnings.length > 0 && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
+          <div>
+            <p className="text-sm font-medium text-amber-800">
+              Some outputs are degraded for this run
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-amber-700">
+              {extractionWarnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* View Content */}
       {view === "executive" && <ExecutiveView results={results} />}

@@ -67,10 +67,11 @@ export function useValidateDataset(id: string) {
 }
 
 // Model Runs
-export function useModelRuns() {
+export function useModelRuns(refetchInterval?: number | false) {
   return useQuery({
     queryKey: queryKeys.modelRuns,
     queryFn: api.listModelRuns,
+    refetchInterval: refetchInterval,
   });
 }
 

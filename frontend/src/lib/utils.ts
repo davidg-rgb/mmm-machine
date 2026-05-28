@@ -26,6 +26,23 @@ export function formatPercent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+/** "google_display_clicks" → "Google Display Clicks" */
+export function formatChannelName(raw: string): string {
+  return raw
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+/** Format very small currency values without "$0 $0 $0" repetition */
+export function formatSmallCurrency(value: number): string {
+  const abs = Math.abs(value);
+  if (abs === 0) return "$0.00";
+  if (abs < 0.01) return `$${value.toFixed(4)}`;
+  if (abs < 1) return `$${value.toFixed(3)}`;
+  return `$${value.toFixed(2)}`;
+}
+
 export function getStatusBadgeVariant(
   status: string,
 ): "success" | "warning" | "error" | "info" | "brand" | "default" {

@@ -13,7 +13,13 @@ from app.core.database import get_db
 from app.models.dataset import Dataset
 from app.models.model_run import ModelRun
 from app.models.user import User
-from app.schemas.model_run import ModelRunConfig, ModelRunResponse, OptimizeBudgetRequest, OptimizeBudgetResponse
+from app.schemas.model_run import (
+    ModelRunConfig,
+    ModelRunResponse,
+    OptimizeBudgetRequest,
+    OptimizeBudgetResponse,
+    ScenarioRequest,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +183,33 @@ async def optimize_budget(
         max_per_channel=body.max_per_channel,
     )
     return result
+
+
+@router.post("/{run_id}/scenario")
+@limiter.limit("60/minute")
+async def simulate_scenario_endpoint(
+    request: Request,
+    run_id: str,
+    body: ScenarioRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Predict the outcome of a what-if spend allocation over the fitted curves."""
+    model_run = await _get_run(run_id, current_user.workspace_id, db)
+    if model_run.status != "completed" or not model_run.results:
+        raise HTTPException(status_code=400, detail="Model run not completed yet")
+
+    response_curves = model_run.results.get("response_curves")
+    if not response_curves:
+        raise HTTPException(status_code=400, detail="Response curves not available for this model run")
+
+    from app.services.scenario_simulator import simulate_scenario
+
+    base_weekly_mean = (model_run.results.get("base_sales") or {}).get("weekly_mean", 0.0)
+    try:
+        return simulate_scenario(response_curves, body.allocations, base_weekly_mean)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 async def _get_run(run_id: str, workspace_id: str, db: AsyncSession) -> ModelRun:

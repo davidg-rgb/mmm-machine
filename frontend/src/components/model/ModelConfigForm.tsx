@@ -1,23 +1,59 @@
 import { useState } from "react";
-import { Zap, FlaskConical, Info } from "lucide-react";
+import { Zap, FlaskConical, Info, Plus, Trash2, ShieldCheck } from "lucide-react";
 import { Button, Card, CardContent } from "@/components/shared";
 import { useModelStore } from "@/store/model";
-import { cn } from "@/lib/utils";
-import type { ModelRunConfig } from "@/types";
+import { cn, formatChannelName } from "@/lib/utils";
+import type { ModelRunConfig, LiftTestInput } from "@/types";
 
 interface ModelConfigFormProps {
   datasetId: string;
+  channels?: string[];
   onSubmit: (config: ModelRunConfig) => void;
 }
 
 export default function ModelConfigForm({
   datasetId,
+  channels = [],
   onSubmit,
 }: ModelConfigFormProps) {
   const { config, setConfig } = useModelStore();
   const [name, setName] = useState("");
+  const [validateHoldout, setValidateHoldout] = useState(false);
+  const [holdoutWeeks, setHoldoutWeeks] = useState(8);
+  const [crossValidate, setCrossValidate] = useState(false);
+  const [liftTests, setLiftTests] = useState<LiftTestInput[]>([]);
+
+  function addLiftTest() {
+    setLiftTests((prev) => [
+      ...prev,
+      {
+        channel: channels[0] ?? "",
+        spend_change: 0,
+        observed_lift: 0,
+        test_date: "",
+      },
+    ]);
+  }
+
+  function updateLiftTest(i: number, patch: Partial<LiftTestInput>) {
+    setLiftTests((prev) => prev.map((t, idx) => (idx === i ? { ...t, ...patch } : t)));
+  }
+
+  function removeLiftTest(i: number) {
+    setLiftTests((prev) => prev.filter((_, idx) => idx !== i));
+  }
 
   function handleSubmit() {
+    // Only send well-formed lift tests (a channel + positive spend & lift).
+    const cleanLiftTests = liftTests
+      .filter((t) => t.channel && t.spend_change > 0 && t.observed_lift > 0)
+      .map((t) => ({
+        channel: t.channel,
+        spend_change: t.spend_change,
+        observed_lift: t.observed_lift,
+        test_date: t.test_date || null,
+      }));
+
     const runConfig: ModelRunConfig = {
       dataset_id: datasetId,
       name: name || `Run ${new Date().toLocaleDateString()}`,
@@ -28,6 +64,9 @@ export default function ModelConfigForm({
       target_accept: 0.9,
       yearly_seasonality: config.yearly_seasonality,
       mode: config.mode,
+      holdout_weeks: validateHoldout ? holdoutWeeks : 0,
+      cross_validate: validateHoldout && crossValidate,
+      lift_tests: cleanLiftTests,
     };
     onSubmit(runConfig);
   }
@@ -233,6 +272,153 @@ export default function ModelConfigForm({
               />
             </button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Out-of-sample validation */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-start gap-2">
+              <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-600" />
+              <div>
+                <p className="text-sm font-medium text-gray-900">Validate out-of-sample</p>
+                <p className="text-xs text-gray-500">
+                  Refit without the last few weeks and forecast them — the real accuracy test.
+                  Roughly doubles run time.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setValidateHoldout((v) => !v)}
+              className={cn(
+                "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+                validateHoldout ? "bg-brand-600" : "bg-gray-300",
+              )}
+              aria-label="Toggle out-of-sample validation"
+              aria-pressed={validateHoldout}
+            >
+              <span
+                className={cn(
+                  "absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform",
+                  validateHoldout && "translate-x-5",
+                )}
+              />
+            </button>
+          </div>
+          {validateHoldout && (
+            <div className="mt-3 space-y-3 border-t border-gray-100 pt-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-gray-700">Holdout weeks</label>
+                <select
+                  value={holdoutWeeks}
+                  onChange={(e) => setHoldoutWeeks(Number(e.target.value))}
+                  className="rounded-md border border-gray-300 px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
+                >
+                  {[4, 6, 8, 12].map((w) => (
+                    <option key={w} value={w}>
+                      {w} weeks
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={crossValidate}
+                  onChange={(e) => setCrossValidate(e.target.checked)}
+                  className="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+                />
+                Also run chronological cross-validation (3 folds — slower, more robust)
+              </label>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Experiment calibration */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex items-start gap-2">
+            <FlaskConical className="mt-0.5 h-4 w-4 text-emerald-600" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-gray-900">Experiment calibration</p>
+              <p className="text-xs text-gray-500">
+                Add lift / geo-test results to anchor channels to measured causal effect. Optional
+                but the strongest way to make ROAS defensible.
+              </p>
+            </div>
+          </div>
+
+          {liftTests.length > 0 && (
+            <div className="mt-3 space-y-3">
+              {liftTests.map((t, i) => (
+                <div key={i} className="rounded-lg border border-gray-100 p-3">
+                  <div className="flex items-center justify-between">
+                    <select
+                      value={t.channel}
+                      onChange={(e) => updateLiftTest(i, { channel: e.target.value })}
+                      className="rounded-md border border-gray-300 px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
+                    >
+                      {channels.length === 0 && <option value="">No channels</option>}
+                      {channels.map((c) => (
+                        <option key={c} value={c}>
+                          {formatChannelName(c)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => removeLiftTest(i)}
+                      className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                      title="Remove"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-gray-500">Extra spend ($/wk)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={t.spend_change || ""}
+                        onChange={(e) => updateLiftTest(i, { spend_change: Number(e.target.value) })}
+                        className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-gray-500">Observed lift ($)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={t.observed_lift || ""}
+                        onChange={(e) => updateLiftTest(i, { observed_lift: Number(e.target.value) })}
+                        className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-gray-500">Test ended (opt.)</label>
+                      <input
+                        type="date"
+                        value={t.test_date ?? ""}
+                        onChange={(e) => updateLiftTest(i, { test_date: e.target.value })}
+                        className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:border-brand-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            onClick={addLiftTest}
+            disabled={channels.length === 0}
+            className="mt-3 flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-gray-300"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add lift test
+          </button>
         </CardContent>
       </Card>
 

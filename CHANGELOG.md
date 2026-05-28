@@ -7,6 +7,144 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed - Output trustworthiness (the numbers users see)
+- **Actual-vs-Predicted and MAPE were not real.** The decomposition forced
+  `predicted = base + channels`, which equals `actual` by construction — so the
+  fit chart showed two identical lines and MAPE was ~0 on every run. Predictions
+  now come from the posterior-predictive mean, and MAPE is measured against it,
+  so both reflect genuine model error. (`engine/pymc_engine.py`)
+- **Saturation % was a placeholder** (mean ÷ peak weekly contribution, i.e. a
+  function of spend variability, not the saturation curve). It now derives from
+  each channel's real fitted response curve — how much the marginal return has
+  decayed at current spend. This drives the "increase/reduce spend"
+  recommendations. (`engine/curves.py`, `engine/pymc_engine.py`)
+- **Response curves were a hand-rolled `1 − e^−ratio` shape, identical for every
+  channel**, and the budget optimizer optimized over them. Curves are now built
+  from the fitted model via pymc-marketing's
+  `get_channel_contributions_forward_pass_grid` (real adstock + saturation).
+- **MAPE in the AI summary was printed ~100× too small** (a fraction formatted
+  as a percent). (`services/summary_generator.py`)
+- **Weibull mean lag** reported `scale` instead of the Weibull mean
+  `scale · Γ(1 + 1/shape)`. (`engine/pymc_engine.py`)
+
+### Changed - Clarity for non-technical users
+- The Executive **AI Summary** now renders its Markdown (headings, bold, lists)
+  instead of showing literal `##`/`**` as one run-on paragraph. New dependency-free
+  `MarkdownLite` renderer. (`components/shared/MarkdownLite.tsx`)
+- Added plain-language **glossary tooltips** (`InfoTooltip` + `lib/glossary.ts`)
+  on ROAS, Saturation, Adstock, Base Sales, Model Confidence, R², MAPE, R-hat,
+  ESS, Divergences, HDI and Response Curves across all three result views.
+- Adstock copy reworded from the misleading "effects last ~X weeks" to accurate
+  carryover phrasing.
+
+### Added - Honest degradation
+- **Model Confidence** in the Executive view is now capped to "Not reliable"
+  when the sampler didn't converge (R-hat > 1.1 or divergences), so a high R²
+  can't mask an unreliable fit.
+- The Results page warning banner now also fires on poor convergence, and the
+  engine surfaces non-fatal `extraction_warnings` (e.g. response curves or the
+  posterior predictive unavailable) so a degraded report is never mistaken for a
+  clean one.
+
+### Tests
+- New deterministic unit tests (no PyMC required): `tests/unit/test_curves.py`
+  (response-curve assembly, slope-based saturation %, MAPE) and
+  `tests/unit/test_engine_decomposition.py` (predicted = posterior-predictive
+  mean, not the reconstruction). Frontend: `MarkdownLite` and `InfoTooltip`/glossary.
+- The slow PyMC integration test now asserts predicted ≠ actual, MAPE in (0, 1),
+  saturation % in [0, 1], and monotonic response curves — locking these fixes in
+  on machines where pymc-marketing is installed.
+
+### Fixed - Live engine gate (validated against a real Bayesian fit)
+- **Posterior predictive was silently broken on pymc-marketing 0.10.** The engine
+  called `sample_posterior_predictive()` with no arguments and parsed the result
+  as an InferenceData group. In 0.10 the method *requires* `X_pred` and returns an
+  xarray **Dataset** (whose `.values` is the dict method, not the array) — so the
+  call raised, fell back to the additive reconstruction, and re-created the exact
+  `predicted == actual` fake-fit bug. Now passes `X_pred` and normalises the
+  Dataset → DataArray with a unit-tested date-axis reduction. This was only
+  caught by actually running a fit. (`engine/pymc_engine.py`, `engine/validation.py`)
+- **Lift-test calibration required the model graph to exist.** `add_lift_test_measurements`
+  raised "model has not been built yet" because constructing `MMM(...)` doesn't
+  build the PyMC graph (fit does, lazily). `apply_lift_tests` now calls
+  `build_model(X, y)` first; `fit` reuses it, so the lift likelihood survives to
+  sampling. (`engine/pymc_engine.py`)
+- **R² was always 0.** `arviz.r2_score` needs a `posterior_predictive` group the
+  MMM trace doesn't carry at extraction time, so it raised and the code fell back
+  to `0.0` — meaning the Executive "Model Confidence" read as unreliable on every
+  run. R² is now computed directly from actual vs the posterior-predictive mean.
+  (`engine/curves.py::r_squared`, `engine/pymc_engine.py`)
+- **Adstock α and saturation params were the unconstrained transforms.** PyMC
+  stores both the constrained `adstock_alpha` (∈[0,1]) and its
+  `adstock_alpha_logodds__` transform; the substring match grabbed the transform
+  first, so α came out negative (e.g. −1.27) and the adstock decay curves
+  oscillated. Extraction now ignores `*__` transformed variables and prefers an
+  exact name match — α is back in [0,1], decay curves are positive and
+  non-increasing, and the carryover/mean-lag copy is correct. (`engine/pymc_engine.py`)
+- Added a configurable `nuts_sampler` (e.g. `nutpie`) so the engine can sample on
+  a host without a C/C++ compiler — pytensor's Python fallback is ~100× too slow
+  to run a real fit. Unset in production (the Linux image has gcc). This is what
+  made the live correctness gate runnable (~60s vs ~12min per fit).
+
+### Added - Out-of-sample validation (the real trust metric)
+- The model can be **refit on all but the last N weeks and asked to forecast that
+  tail**, reporting out-of-sample MAPE alongside in-sample (the overfitting
+  signature is a large gap between them) plus an optional chronological
+  (expanding-window) cross-validation. Gold-standard validation — a flattering
+  in-sample fit means nothing if the model can't forecast. Opt-in via
+  `holdout_weeks` / `cross_validate`. (`engine/validation.py`, `engine/pymc_engine.py`)
+- New **Out-of-Sample Accuracy** card (Analyst view): OOS-MAPE with strong/
+  acceptable/weak status, in-sample comparison, holdout forecast-vs-actual chart
+  with a credible band, an overfitting warning, and the CV-fold table. Executive
+  **Model Confidence** now folds in the holdout result (a weak holdout caps it; a
+  strong one validates it). (`components/results/OutOfSampleCard.tsx`)
+
+### Added - Experiment (lift-test) calibration with time-decay
+- Lift / geo-experiment results can be fed in to **anchor a channel's response
+  curve to measured causal effect** via pymc-marketing's
+  `add_lift_test_measurements`. Marketer-friendly inputs (extra spend, observed
+  lift, optional 95% interval / test date) are translated to the
+  `(x, delta_x, delta_y, sigma)` the library expects, and **older tests are
+  down-weighted** by inflating sigma with an exponential time-decay (configurable
+  half-life). Calibrated channels are labelled experimentally validated, not
+  correlational. (`engine/calibration.py`, `engine/pymc_engine.py`)
+- New **Experiment Calibration** card + `cal` badges on calibrated channels;
+  lift-test entry UI in the model config form. (`components/results/CalibrationCard.tsx`,
+  `components/model/ModelConfigForm.tsx`)
+
+### Added - Marginal ROAS + what-if scenario simulator
+- The engine now derives **marginal ROAS** (the return on the next dollar = slope
+  of the fitted response curve at current spend) and **average ROAS** per channel,
+  and response curves carry a posterior **credible band**. Acting on average ROAS
+  overspends saturated channels — marginal is the decision metric. (`engine/curves.py`)
+- New **Marginal vs Average ROAS** chart (Manager view) and a **What-If Scenario
+  Simulator**: drag each channel's weekly spend and see predicted revenue with an
+  uncertainty band, per-channel marginal ROAS, and the delta vs current — driven
+  by the same fitted curves as the optimizer, with extrapolation beyond observed
+  spend flagged. New `POST /models/{id}/scenario` endpoint.
+  (`services/scenario_simulator.py`, `components/results/ScenarioSimulator.tsx`)
+- Response curves are drawn with their uncertainty ribbon in the Manager view.
+
+### Added - Data-readiness score
+- A 0–100 **data-readiness score** (graded Ready / Usable / Weak / Not ready)
+  scored across history length (nudging toward 104+ weeks), weekly frequency,
+  channel count, spend variation, multicollinearity and controls — each with a
+  concrete nudge. Surfaced in the validation panel before a run.
+  (`services/data_readiness.py`, `components/upload/ValidationPanel.tsx`)
+
+### Tests (expansion)
+- New deterministic unit tests: `test_validation.py` (chronological split, CV
+  folds, posterior-predictive reduction), `test_calibration.py` (decay weighting,
+  lift-test frame), `test_scenario_simulator.py`, `test_data_readiness.py`, plus
+  marginal/average ROAS and band-reducer cases in `test_curves.py`. Frontend:
+  `ScenarioSimulator` (mocked API) and the OOS / calibration trust cards.
+- The slow engine gate now also fits with calibration applied, runs a holdout
+  validation, and exercises the scenario simulator end-to-end.
+
+---
+
 ## [0.1.0] - 2026-02-10
 
 ### Sprint 1-10: MVP Foundation

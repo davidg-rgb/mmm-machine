@@ -8,10 +8,82 @@ import {
   Rows3,
   Megaphone,
   SlidersHorizontal,
+  Gauge,
 } from "lucide-react";
 import { Button, Card, CardContent, Badge } from "@/components/shared";
-import type { ValidationReport } from "@/types";
+import type { ValidationReport, DataReadiness } from "@/types";
 import { formatCurrency } from "@/lib/utils";
+
+const GRADE_META: Record<DataReadiness["grade"], { ring: string; text: string; badge: "success" | "warning" | "error" | "info" }> = {
+  Ready: { ring: "stroke-emerald-500", text: "text-emerald-700", badge: "success" },
+  Usable: { ring: "stroke-amber-500", text: "text-amber-700", badge: "warning" },
+  Weak: { ring: "stroke-orange-500", text: "text-orange-700", badge: "warning" },
+  "Not ready": { ring: "stroke-red-500", text: "text-red-700", badge: "error" },
+};
+
+function ReadinessPanel({ readiness }: { readiness: DataReadiness }) {
+  const meta = GRADE_META[readiness.grade];
+  const circ = 2 * Math.PI * 30;
+  const dash = (readiness.score / 100) * circ;
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-center gap-2">
+          <Gauge className="h-4 w-4 text-gray-400" />
+          <p className="text-sm font-semibold text-gray-900">Data Readiness</p>
+          <Badge variant={meta.badge} className="ml-auto">
+            {readiness.grade}
+          </Badge>
+        </div>
+        <p className="mt-1 text-xs text-gray-500">
+          How well-suited this data is to marketing mix modeling. MMM is garbage-in, garbage-out —
+          higher scores mean more trustworthy results.
+        </p>
+        <div className="mt-4 flex items-center gap-5">
+          {/* Score ring */}
+          <div className="relative h-[76px] w-[76px] shrink-0">
+            <svg className="h-full w-full -rotate-90" viewBox="0 0 76 76">
+              <circle cx="38" cy="38" r="30" fill="none" strokeWidth="7" className="stroke-gray-100" />
+              <circle
+                cx="38"
+                cy="38"
+                r="30"
+                fill="none"
+                strokeWidth="7"
+                strokeLinecap="round"
+                className={meta.ring}
+                strokeDasharray={`${dash} ${circ}`}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className={`text-lg font-bold ${meta.text}`}>{Math.round(readiness.score)}</span>
+              <span className="text-[9px] text-gray-400">/ 100</span>
+            </div>
+          </div>
+          {/* Factors */}
+          <div className="flex-1 space-y-1.5">
+            {readiness.factors.map((f) => (
+              <div key={f.name} className="flex items-start gap-2 text-xs">
+                {f.status === "good" ? (
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                ) : f.status === "warning" ? (
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-500" />
+                )}
+                <div className="flex-1">
+                  <span className="font-medium text-gray-700">{f.name}:</span>{" "}
+                  <span className="text-gray-500">{f.message}</span>
+                  {f.detail && <span className="block text-[11px] text-gray-400">{f.detail}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 interface ValidationPanelProps {
   report: ValidationReport;
@@ -24,7 +96,7 @@ export default function ValidationPanel({
   onProceed,
   onBack,
 }: ValidationPanelProps) {
-  const { errors, warnings, suggestions, data_summary } = report;
+  const { errors, warnings, suggestions, data_summary, data_readiness } = report;
   const hasErrors = errors.length > 0;
 
   return (
@@ -64,6 +136,9 @@ export default function ValidationPanel({
           </p>
         </div>
       </div>
+
+      {/* Data Readiness */}
+      {data_readiness && <ReadinessPanel readiness={data_readiness} />}
 
       {/* Data Summary Card */}
       <Card>

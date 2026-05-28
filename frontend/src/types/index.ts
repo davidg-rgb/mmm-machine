@@ -44,6 +44,22 @@ export interface ValidationReport {
   warnings: ValidationItem[];
   suggestions: ValidationItem[];
   data_summary: DataSummary;
+  data_readiness?: DataReadiness;
+}
+
+export interface DataReadiness {
+  score: number;
+  grade: "Ready" | "Usable" | "Weak" | "Not ready";
+  factors: ReadinessFactor[];
+}
+
+export interface ReadinessFactor {
+  name: string;
+  status: "good" | "warning" | "critical";
+  earned: number;
+  max_points: number;
+  message: string;
+  detail?: string;
 }
 
 export interface ValidationItem {
@@ -97,6 +113,21 @@ export interface ModelRunConfig {
   target_accept: number;
   yearly_seasonality: number;
   mode: "quick" | "full";
+  holdout_weeks?: number;
+  cross_validate?: boolean;
+  lift_tests?: LiftTestInput[];
+  calibration_half_life_weeks?: number;
+}
+
+export interface LiftTestInput {
+  channel: string;
+  spend_change: number;
+  observed_lift: number;
+  lift_std?: number | null;
+  lift_lower?: number | null;
+  lift_upper?: number | null;
+  test_spend?: number | null;
+  test_date?: string | null;
 }
 
 export interface ModelResults {
@@ -126,13 +157,56 @@ export interface ModelResults {
   top_recommendation: string;
   response_curves: Record<string, ResponseCurve>;
   adstock_decay_curves: Record<string, AdstockDecayCurve>;
+  /** Non-fatal problems hit while extracting results (degraded outputs). */
+  extraction_warnings?: string[];
+  oos_validation?: OOSValidation | null;
+  calibration?: Calibration | null;
+}
+
+export interface OOSValidation {
+  holdout_weeks: number;
+  oos_mape: number;
+  in_sample_mape: number;
+  status: "strong" | "acceptable" | "weak";
+  band_width: number;
+  dates: string[];
+  actual: number[];
+  predicted: number[];
+  predicted_hdi_lower: number[];
+  predicted_hdi_upper: number[];
+  cv_folds: { train_weeks: number; horizon_weeks: number; oos_mape: number }[];
+  cv_mape_mean: number | null;
+}
+
+export interface Calibration {
+  n_tests: number;
+  calibrated_channels: string[];
+  half_life_weeks: number;
+  applied_tests: AppliedLiftTest[];
+}
+
+export interface AppliedLiftTest {
+  channel: string;
+  spend_change: number;
+  observed_lift: number;
+  age_weeks: number;
+  decay_weight: number;
+  effective_sigma: number;
 }
 
 export interface ChannelResult {
   channel: string;
   contribution_share: number;
   weekly_contribution_mean: number;
-  roas: { mean: number; median: number; hdi_3: number; hdi_97: number };
+  roas: {
+    mean: number;
+    median: number;
+    hdi_3: number;
+    hdi_97: number;
+    average?: number;
+    marginal?: number;
+  };
+  calibrated?: boolean;
   adstock_params: {
     type: string;
     alpha?: number;
@@ -155,6 +229,40 @@ export interface ResponseCurve {
   predicted_contribution: number[];
   current_spend: number;
   current_contribution: number;
+  predicted_contribution_lower?: number[];
+  predicted_contribution_upper?: number[];
+  current_contribution_lower?: number;
+  current_contribution_upper?: number;
+}
+
+export interface ScenarioChannelPoint {
+  channel: string;
+  spend: number;
+  predicted_contribution: number;
+  predicted_contribution_lower: number;
+  predicted_contribution_upper: number;
+  marginal_roas: number;
+  average_roas: number;
+  extrapolated: boolean;
+}
+
+export interface ScenarioResult {
+  channels: ScenarioChannelPoint[];
+  current_channels: ScenarioChannelPoint[];
+  total_contribution: number;
+  total_contribution_lower: number;
+  total_contribution_upper: number;
+  current_total_contribution: number;
+  current_total_contribution_lower: number;
+  current_total_contribution_upper: number;
+  predicted_total_revenue: number;
+  current_total_revenue: number;
+  base_weekly_mean: number;
+  total_scenario_spend: number;
+  total_current_spend: number;
+  delta_contribution: number;
+  delta_pct: number;
+  any_extrapolated: boolean;
 }
 
 export interface AdstockDecayCurve {

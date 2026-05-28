@@ -31,3 +31,5 @@ export {
 export { Skeleton } from "./Skeleton";
 export { Spinner } from "./Spinner";
 export { ErrorBoundary } from "./ErrorBoundary";
+export { InfoTooltip } from "./InfoTooltip";
+export { MarkdownLite } from "./MarkdownLite";

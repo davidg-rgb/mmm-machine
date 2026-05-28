@@ -237,6 +237,16 @@ export async function optimizeBudget(
   return data;
 }
 
+// ---- What-if Scenario Simulation ----
+
+export async function simulateScenario(
+  runId: string,
+  allocations: Record<string, number>,
+): Promise<import("../types").ScenarioResult> {
+  const { data } = await api.post(`/models/${runId}/scenario`, { allocations });
+  return data;
+}
+
 // ---- SSE Progress ----
 
 export function subscribeToProgress(

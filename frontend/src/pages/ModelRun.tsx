@@ -59,7 +59,8 @@ export default function ModelRun() {
   const [etaSeconds, setEtaSeconds] = useState<number | undefined>(undefined);
   const prevRunIdRef = useRef<string | undefined>(undefined);
 
-  const { data: modelRuns, isLoading: runsLoading } = useModelRuns();
+  const hasActiveRunRef = useRef(false);
+  const { data: modelRuns, isLoading: runsLoading } = useModelRuns(hasActiveRunRef.current ? 5000 : false);
   const { data: datasets } = useDatasets();
   const createModelRun = useCreateModelRun();
   const deleteModelRun = useDeleteModelRun();
@@ -68,6 +69,7 @@ export default function ModelRun() {
   const activeRun = runs.find(
     (r) => !["completed", "failed"].includes(r.status),
   );
+  hasActiveRunRef.current = !!activeRun;
   const validatedDataset = (datasets ?? []).find(
     (d: { status: string }) => d.status === "validated",
   );
@@ -96,7 +98,7 @@ export default function ModelRun() {
     if (
       !activeRunId ||
       !activeRunStatus ||
-      !["fitting", "preprocessing", "postprocessing"].includes(activeRunStatus)
+      ["completed", "failed"].includes(activeRunStatus)
     ) {
       return;
     }
@@ -307,6 +309,7 @@ export default function ModelRun() {
           </ModalHeader>
           <ModelConfigForm
             datasetId={validatedDataset?.id ?? ""}
+            channels={Object.keys(validatedDataset?.column_mapping?.media_columns ?? {})}
             onSubmit={handleStartRun}
           />
         </ModalContent>

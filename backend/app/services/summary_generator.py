@@ -80,17 +80,17 @@ def generate_summary(results: EngineResults) -> tuple[str, str]:
     lines.append("")
 
     # Adstock interpretation
-    lines.append("### Channel Effect Duration:\n")
+    lines.append("### Channel Carryover (Adstock):\n")
     for a in adstock_list:
         if a.type == "geometric" and a.alpha is not None:
             retention_pct = a.alpha * 100
             lines.append(
-                f"- **{a.channel}**: Effects last ~{a.mean_lag_weeks:.1f} weeks "
-                f"({retention_pct:.0f}% weekly retention)"
+                f"- **{a.channel}**: ~{retention_pct:.0f}% of each week's effect carries "
+                f"into the next week (average carryover ~{a.mean_lag_weeks:.1f} weeks)"
             )
         elif a.type == "weibull":
             lines.append(
-                f"- **{a.channel}**: Effects centered around {a.mean_lag_weeks:.1f} weeks"
+                f"- **{a.channel}**: delayed carryover, averaging ~{a.mean_lag_weeks:.1f} weeks"
             )
     lines.append("")
 
@@ -108,7 +108,7 @@ def generate_summary(results: EngineResults) -> tuple[str, str]:
     )
     lines.append(f"- R-squared: {diag.r_squared:.2f}")
     if diag.mape > 0:
-        lines.append(f"- Mean Absolute % Error: {diag.mape:.1f}%")
+        lines.append(f"- Mean Absolute % Error: {diag.mape * 100:.1f}%")
     if diag.divergences > 0:
         lines.append(
             f"- Warning: {diag.divergences} divergent transitions detected. "
@@ -159,8 +159,8 @@ def generate_channel_interpretation(results: EngineResults) -> dict[str, str]:
         if adstock:
             if adstock.type == "geometric" and adstock.alpha:
                 parts.append(
-                    f"Advertising effects decay with {adstock.alpha*100:.0f}% weekly retention, "
-                    f"meaning effects last approximately {adstock.mean_lag_weeks:.1f} weeks."
+                    f"About {adstock.alpha*100:.0f}% of each week's impact carries into the "
+                    f"following week (average carryover ~{adstock.mean_lag_weeks:.1f} weeks)."
                 )
 
         # Saturation
